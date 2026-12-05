@@ -11,7 +11,7 @@ import {
   validateTemplate,
 } from '../src/index.js';
 
-export const EXAMPLE_YAML = `
+const EXAMPLE_YAML = `
 slug: example-com
 displayName: Example API
 description: Short text shown in the catalogue
@@ -91,10 +91,34 @@ inject: [{ in: query, name: key, value: "{{key}}" }]
       allow: { methods: ['GET'], pathPrefixes: ['/'] },
       fields: [{ key: 'token', label: 'T', type: 'secret' }],
     };
-    expect(validateTemplate({ ...base, slug: 'api', inject: [{ in: 'header', name: 'x', value: '{{token}}' }] }).ok).toBe(false);
-    expect(validateTemplate({ ...base, slug: 'ok', inject: [{ in: 'header', name: 'x', value: '{{nope}}' }] }).ok).toBe(false);
-    expect(validateTemplate({ ...base, slug: 'ok', inject: [{ in: 'header', name: 'Host', value: '{{token}}' }] }).ok).toBe(false);
-    expect(validateTemplate({ ...base, slug: 'ok', inject: [{ in: 'header', name: 'x', value: '{{token}}' }] }).ok).toBe(true);
+    expect(
+      validateTemplate({
+        ...base,
+        slug: 'api',
+        inject: [{ in: 'header', name: 'x', value: '{{token}}' }],
+      }).ok,
+    ).toBe(false);
+    expect(
+      validateTemplate({
+        ...base,
+        slug: 'ok',
+        inject: [{ in: 'header', name: 'x', value: '{{nope}}' }],
+      }).ok,
+    ).toBe(false);
+    expect(
+      validateTemplate({
+        ...base,
+        slug: 'ok',
+        inject: [{ in: 'header', name: 'Host', value: '{{token}}' }],
+      }).ok,
+    ).toBe(false);
+    expect(
+      validateTemplate({
+        ...base,
+        slug: 'ok',
+        inject: [{ in: 'header', name: 'x', value: '{{token}}' }],
+      }).ok,
+    ).toBe(true);
   });
 
   test('injection values render and mirror patterns extract a token', () => {

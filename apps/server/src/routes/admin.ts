@@ -18,8 +18,8 @@ import {
   saveTemplate,
   templateList,
 } from '../templates.js';
-import { deleteUserData } from './vault.js';
 import { type ApiEnv, body, newId } from './util.js';
+import { deleteUserData } from './vault.js';
 
 const MAX_YAML_BYTES = 512 * 1024;
 
@@ -82,7 +82,8 @@ export function registerAdminRoutes(app: Hono<ApiEnv>): void {
     );
     const { users } = await db();
     const target = await users.findOne({ _id: c.req.param('id') });
-    if (!target || target._id === actor._id || !mayManage(actor.role, target.role)) return notFound();
+    if (!target || target._id === actor._id || !mayManage(actor.role, target.role))
+      return notFound();
     if (b.role && actor.role !== 'super_admin') return notFound();
     const set: Partial<UserDoc> = {};
     if (b.status) set.status = b.status;
@@ -97,7 +98,8 @@ export function registerAdminRoutes(app: Hono<ApiEnv>): void {
   app.delete('/admin/users/:id', async (c) => {
     const actor = c.get('session').user;
     const target = await (await db()).users.findOne({ _id: c.req.param('id') });
-    if (!target || target._id === actor._id || !mayManage(actor.role, target.role)) return notFound();
+    if (!target || target._id === actor._id || !mayManage(actor.role, target.role))
+      return notFound();
     await deleteUserData(target._id);
     return json({ ok: true });
   });
@@ -120,7 +122,9 @@ export function registerAdminRoutes(app: Hono<ApiEnv>): void {
   app.post('/admin/invites', async (c) => {
     const b = await body(
       c,
-      v.object({ expiresInHours: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(24 * 30)) }),
+      v.object({
+        expiresInHours: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(24 * 30)),
+      }),
     );
     return json(await createInvite('user', b.expiresInHours), 201);
   });
@@ -130,14 +134,16 @@ export function registerAdminRoutes(app: Hono<ApiEnv>): void {
     return r.deletedCount === 1 ? json({ ok: true }) : notFound();
   });
 
-  app.get('/admin/templates/export', () =>
-    new Response(templatesToYaml(templateList()), {
-      headers: {
-        'content-type': 'application/yaml; charset=utf-8',
-        'content-disposition': 'attachment; filename="templates.yaml"',
-        'cache-control': 'no-store',
-      },
-    }),
+  app.get(
+    '/admin/templates/export',
+    () =>
+      new Response(templatesToYaml(templateList()), {
+        headers: {
+          'content-type': 'application/yaml; charset=utf-8',
+          'content-disposition': 'attachment; filename="templates.yaml"',
+          'cache-control': 'no-store',
+        },
+      }),
   );
 
   // Create or replace one template from YAML. The slug in the URL must match the document.
@@ -145,12 +151,13 @@ export function registerAdminRoutes(app: Hono<ApiEnv>): void {
     const b = await body(c, v.object({ yaml: v.pipe(v.string(), v.maxLength(MAX_YAML_BYTES)) }));
     const parsed = parseTemplatesYaml(b.yaml);
     if (!parsed.ok) return json({ error: 'invalid_template', errors: parsed.errors }, 400);
-    if (parsed.templates.length !== 1) {
+    const t = parsed.templates[0];
+    if (!t || parsed.templates.length !== 1) {
       return json({ error: 'invalid_template', errors: ['expected exactly one template'] }, 400);
     }
-    const t = parsed.templates[0]!;
     const errors = installationErrors(t);
-    if (t.slug !== c.req.param('slug')) errors.push('slug: does not match the template being edited');
+    if (t.slug !== c.req.param('slug'))
+      errors.push('slug: does not match the template being edited');
     if (errors.length) return json({ error: 'invalid_template', errors }, 400);
     await saveTemplate(t);
     return json({ ok: true });
@@ -163,11 +170,16 @@ export function registerAdminRoutes(app: Hono<ApiEnv>): void {
   app.post('/admin/templates/import', async (c) => {
     const b = await body(
       c,
-      v.object({ yaml: v.pipe(v.string(), v.maxLength(MAX_YAML_BYTES)), replaceExisting: v.boolean() }),
+      v.object({
+        yaml: v.pipe(v.string(), v.maxLength(MAX_YAML_BYTES)),
+        replaceExisting: v.boolean(),
+      }),
     );
     const parsed = parseTemplatesYaml(b.yaml);
     if (!parsed.ok) return json({ error: 'invalid_template', errors: parsed.errors }, 400);
-    const errors = parsed.templates.flatMap((t) => installationErrors(t).map((e) => `${t.slug}: ${e}`));
+    const errors = parsed.templates.flatMap((t) =>
+      installationErrors(t).map((e) => `${t.slug}: ${e}`),
+    );
     if (errors.length) return json({ error: 'invalid_template', errors }, 400);
     const result = { created: [] as string[], replaced: [] as string[], skipped: [] as string[] };
     for (const t of parsed.templates) {

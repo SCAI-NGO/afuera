@@ -24,7 +24,9 @@ async function serve(): Promise<void> {
   await redis().ping();
   await reloadTemplates();
   if (config.allowPrivateUpstreams) {
-    logStatic('WARNING: AFUERA_ALLOW_PRIVATE_UPSTREAMS is on; this is for development and tests only');
+    logStatic(
+      'WARNING: AFUERA_ALLOW_PRIVATE_UPSTREAMS is on; this is for development and tests only',
+    );
   }
   let server: ReturnType<typeof Bun.serve> | null = null;
   const handler = createHandler((req) => server?.requestIP(req)?.address ?? null);
@@ -66,14 +68,15 @@ async function bootstrap(): Promise<void> {
   await invites.deleteMany({ role: 'super_admin' });
   const invite = await createInvite('super_admin', 24);
   process.stdout.write(
-    `Single-use super-admin invite, valid until ${invite.expiresAt}:\n\n  ${inviteLink(invite.code)}\n\n` +
-      'Open it in a browser. It is printed once and stored only as a hash.\n',
+    `Single-use super-admin invite, valid until ${invite.expiresAt}:\n\n  ${inviteLink(invite.code)}\n\nOpen it in a browser. It is printed once and stored only as a hash.\n`,
   );
 }
 
 async function userInvite(): Promise<void> {
   const invite = await createInvite('user', 24 * 7);
-  process.stdout.write(`User invite, valid until ${invite.expiresAt}:\n\n  ${inviteLink(invite.code)}\n\n`);
+  process.stdout.write(
+    `User invite, valid until ${invite.expiresAt}:\n\n  ${inviteLink(invite.code)}\n\n`,
+  );
 }
 
 async function healthcheck(): Promise<void> {

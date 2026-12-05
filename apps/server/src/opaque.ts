@@ -36,7 +36,12 @@ export async function storeOpaqueState(
   sessionId: string,
   payload: Record<string, string>,
 ): Promise<void> {
-  await redis().set(`opaque:${scope}:${sessionId}`, JSON.stringify(payload), 'EX', STATE_TTL_SECONDS);
+  await redis().set(
+    `opaque:${scope}:${sessionId}`,
+    JSON.stringify(payload),
+    'EX',
+    STATE_TTL_SECONDS,
+  );
 }
 
 /**

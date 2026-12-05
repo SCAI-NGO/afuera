@@ -61,10 +61,17 @@ export function registerAuthRoutes(app: Hono<ApiEnv>, addressOf: AddressOf): voi
     await ensureOpaqueReady();
     const b = await body(
       c,
-      v.object({ code: v.pipe(v.string(), v.maxLength(100)), username, registrationRequest: opaqueMessage }),
+      v.object({
+        code: v.pipe(v.string(), v.maxLength(100)),
+        username,
+        registrationRequest: opaqueMessage,
+      }),
     );
     const { invites, users } = await db();
-    const invite = await invites.findOne({ codeHash: hashInviteCode(b.code), expiresAt: { $gt: new Date() } });
+    const invite = await invites.findOne({
+      codeHash: hashInviteCode(b.code),
+      expiresAt: { $gt: new Date() },
+    });
     if (!invite) return invalid();
     if (await users.findOne({ username: b.username }, { projection: { _id: 1 } })) {
       return json({ error: 'username_taken' }, 409);
@@ -98,7 +105,10 @@ export function registerAuthRoutes(app: Hono<ApiEnv>, addressOf: AddressOf): voi
     if (!state?.inviteId || !state.username || !state.userId) return invalid();
     const { invites, users } = await db();
     // Single use: the invite is consumed atomically; a second finish finds nothing.
-    const invite = await invites.findOneAndDelete({ _id: state.inviteId, expiresAt: { $gt: new Date() } });
+    const invite = await invites.findOneAndDelete({
+      _id: state.inviteId,
+      expiresAt: { $gt: new Date() },
+    });
     if (!invite) return invalid();
     try {
       await users.insertOne({
@@ -125,18 +135,32 @@ export function registerAuthRoutes(app: Hono<ApiEnv>, addressOf: AddressOf): voi
     const limited = await limitAddress(c.req.raw, addressOf);
     if (limited) return limited;
     await ensureOpaqueReady();
-    const b = await body(c, v.object({ username: v.pipe(v.string(), v.maxLength(64), v.toLowerCase()), startLoginRequest: opaqueMessage }));
+    const b = await body(
+      c,
+      v.object({
+        username: v.pipe(v.string(), v.maxLength(64), v.toLowerCase()),
+        startLoginRequest: opaqueMessage,
+      }),
+    );
     const byName = await limitUsername(b.username);
     if (byName) return byName;
     const user = await (await db()).users.findOne({ username: b.username });
     const id = newOpaqueSessionId();
     if (!user || user.status !== 'active') {
       // Unknown or disabled: the library's decoy response, same shape and cost as a real one.
-      const { serverLoginState, loginResponse } = startLogin(`decoy:${b.username}`, null, b.startLoginRequest);
+      const { serverLoginState, loginResponse } = startLogin(
+        `decoy:${b.username}`,
+        null,
+        b.startLoginRequest,
+      );
       await storeOpaqueState('login', id, { decoy: '1', serverLoginState });
       return json({ sessionId: id, loginResponse });
     }
-    const { serverLoginState, loginResponse } = startLogin(user._id, user.opaqueRecord, b.startLoginRequest);
+    const { serverLoginState, loginResponse } = startLogin(
+      user._id,
+      user.opaqueRecord,
+      b.startLoginRequest,
+    );
     await storeOpaqueState('login', id, { userId: user._id, serverLoginState });
     return json({ sessionId: id, loginResponse });
   });
@@ -173,7 +197,11 @@ export function registerAuthRoutes(app: Hono<ApiEnv>, addressOf: AddressOf): voi
     const byName = await limitUsername(b.username);
     if (byName) return byName;
     const user = await (await db()).users.findOne({ username: b.username });
-    if (!user || user.status !== 'active' || !verifierMatches(b.recoveryVerifier, user.recoveryVerifierHash)) {
+    if (
+      !user ||
+      user.status !== 'active' ||
+      !verifierMatches(b.recoveryVerifier, user.recoveryVerifierHash)
+    ) {
       return invalid();
     }
     const id = newOpaqueSessionId();

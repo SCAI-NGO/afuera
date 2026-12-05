@@ -18,7 +18,12 @@ import {
   parseToken,
   tokenVerifier,
 } from '@afuera/crypto-formats';
-import { type ServiceTemplate, mirrorPattern, pinFromTemplate, renderInjectValue } from '@afuera/shared';
+import {
+  type ServiceTemplate,
+  mirrorPattern,
+  pinFromTemplate,
+  renderInjectValue,
+} from '@afuera/shared';
 import { type TokenDoc, type UserDoc, db } from './db.js';
 import { loadConfig } from './env.js';
 import { notFound } from './http.js';
@@ -105,7 +110,13 @@ function extractToken(req: Request, url: URL, t: ServiceTemplate): Presented | n
     const raw = rule.in === 'header' ? req.headers.get(rule.name) : url.searchParams.get(rule.name);
     const match = raw ? pattern.exec(raw) : null;
     if (match?.[1]) {
-      return { token: match[1], from: rule.in === 'header' ? { kind: 'header', name: rule.name } : { kind: 'query', name: rule.name } };
+      return {
+        token: match[1],
+        from:
+          rule.in === 'header'
+            ? { kind: 'header', name: rule.name }
+            : { kind: 'query', name: rule.name },
+      };
     }
   }
   return null;
@@ -130,7 +141,10 @@ async function authenticate(presented: string): Promise<Authenticated | null> {
   return { token, user, secret: parsed.secret };
 }
 
-async function unlockCredential(auth: Authenticated, slug: string): Promise<CredentialPayload | null> {
+async function unlockCredential(
+  auth: Authenticated,
+  slug: string,
+): Promise<CredentialPayload | null> {
   let privateKey: Uint8Array;
   try {
     privateKey = openTokenPrivateKey(auth.secret, auth.token._id, auth.token.encryptedPrivateKey);
@@ -147,7 +161,10 @@ async function unlockCredential(auth: Authenticated, slug: string): Promise<Cred
       }
       try {
         if (opened.slug !== slug) continue;
-        const doc = await (await db()).credentials.findOne({ _id: grant.credentialId, userId: auth.user._id });
+        const doc = await (await db()).credentials.findOne({
+          _id: grant.credentialId,
+          userId: auth.user._id,
+        });
         if (!doc) return null;
         const payload = decryptCredential(opened.dek, doc._id, doc.payload);
         return payload.slug === slug ? payload : null;
@@ -225,7 +242,10 @@ async function destinationAllowed(hostname: string): Promise<boolean> {
   }
 }
 
-function limitedBody(body: ReadableStream<Uint8Array>, maxBytes: number): ReadableStream<Uint8Array> {
+function limitedBody(
+  body: ReadableStream<Uint8Array>,
+  maxBytes: number,
+): ReadableStream<Uint8Array> {
   let seen = 0;
   return body.pipeThrough(
     new TransformStream<Uint8Array, Uint8Array>({
@@ -261,26 +281,39 @@ export async function proxy(req: Request, url: URL): Promise<Response> {
   if (!auth) return notFound();
 
   const limits = {
-    perTokenPerMinute: auth.user.rateLimit?.perTokenPerMinute ?? template.rateLimit.perTokenPerMinute,
+    perTokenPerMinute:
+      auth.user.rateLimit?.perTokenPerMinute ?? template.rateLimit.perTokenPerMinute,
     perUserPerDay: auth.user.rateLimit?.perUserPerDay ?? template.rateLimit.perUserPerDay,
   };
-  const perToken = await hit(`tok:${anonymise(`${auth.token._id}:${slug}`)}`, limits.perTokenPerMinute, 60);
-  if (!perToken.allowed) return refuse(429, 'rate limited', { 'retry-after': String(perToken.retryAfterSeconds) });
-  const perUser = await hit(`usr:${anonymise(`${auth.user._id}:${slug}`)}`, limits.perUserPerDay, 86_400);
-  if (!perUser.allowed) return refuse(429, 'rate limited', { 'retry-after': String(perUser.retryAfterSeconds) });
+  const perToken = await hit(
+    `tok:${anonymise(`${auth.token._id}:${slug}`)}`,
+    limits.perTokenPerMinute,
+    60,
+  );
+  if (!perToken.allowed)
+    return refuse(429, 'rate limited', { 'retry-after': String(perToken.retryAfterSeconds) });
+  const perUser = await hit(
+    `usr:${anonymise(`${auth.user._id}:${slug}`)}`,
+    limits.perUserPerDay,
+    86_400,
+  );
+  if (!perUser.allowed)
+    return refuse(429, 'rate limited', { 'retry-after': String(perUser.retryAfterSeconds) });
 
   const credential = await unlockCredential(auth, slug);
   if (!credential) return notFound();
   if (canonicalPin(credential.pin) !== canonicalPin(pinFromTemplate(template))) return notFound();
 
   const method = req.method.toUpperCase();
-  if (!(template.allow.methods as string[]).includes(method)) return refuse(405, 'method not allowed');
+  if (!(template.allow.methods as string[]).includes(method))
+    return refuse(405, 'method not allowed');
   if (!isCleanPath(rest) || !template.allow.pathPrefixes.some((p) => rest.startsWith(p))) {
     return refuse(403, 'path not allowed');
   }
   const maxBytes = Math.floor(template.allow.maxRequestBodyMb * 1024 * 1024);
   const declared = Number(req.headers.get('content-length') ?? '0');
-  if (Number.isFinite(declared) && declared > maxBytes) return refuse(413, 'request body too large');
+  if (Number.isFinite(declared) && declared > maxBytes)
+    return refuse(413, 'request body too large');
 
   const pin = credential.pin;
   const target = new URL(pin.origin);
@@ -321,7 +354,10 @@ export async function proxy(req: Request, url: URL): Promise<Response> {
     };
     upstream = await fetch(target, init);
   } catch (err) {
-    if (err instanceof BodyTooLarge || (err instanceof Error && err.cause instanceof BodyTooLarge)) {
+    if (
+      err instanceof BodyTooLarge ||
+      (err instanceof Error && err.cause instanceof BodyTooLarge)
+    ) {
       return refuse(413, 'request body too large');
     }
     if (req.signal.aborted) return refuse(499, 'client closed request');
@@ -335,7 +371,10 @@ export async function proxy(req: Request, url: URL): Promise<Response> {
     await upstream.body?.cancel();
     return refuse(502, 'upstream redirect refused');
   }
-  if (!template.allow.streaming && (upstream.headers.get('content-type') ?? '').includes('text/event-stream')) {
+  if (
+    !template.allow.streaming &&
+    (upstream.headers.get('content-type') ?? '').includes('text/event-stream')
+  ) {
     await upstream.body?.cancel();
     return refuse(502, 'streaming not allowed for this service');
   }
@@ -348,5 +387,9 @@ export async function proxy(req: Request, url: URL): Promise<Response> {
   });
   out.set('access-control-allow-origin', '*');
   out.set('access-control-expose-headers', '*');
-  return new Response(upstream.body, { status: upstream.status, statusText: upstream.statusText, headers: out });
+  return new Response(upstream.body, {
+    status: upstream.status,
+    statusText: upstream.statusText,
+    headers: out,
+  });
 }

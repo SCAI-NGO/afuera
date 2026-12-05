@@ -5,9 +5,9 @@
 // HMAC under a random key that exists only in this process's memory and
 // rotates every UTC day.
 
+import { toB64url, utf8 } from '@afuera/crypto-formats';
 import { hmac } from '@noble/hashes/hmac.js';
 import { sha256 } from '@noble/hashes/sha2.js';
-import { toB64url, utf8 } from '@afuera/crypto-formats';
 import { redis } from './redis.js';
 
 let dailyKey: Uint8Array = crypto.getRandomValues(new Uint8Array(32));
@@ -37,14 +37,22 @@ export async function hit(key: string, limit: number, windowSeconds: number): Pr
   const now = Math.floor(Date.now() / 1000);
   const window = Math.floor(now / windowSeconds);
   const redisKey = `rl:${key}:${window}`;
-  const results = await redis().multi().incr(redisKey).expire(redisKey, windowSeconds + 1).exec();
+  const results = await redis()
+    .multi()
+    .incr(redisKey)
+    .expire(redisKey, windowSeconds + 1)
+    .exec();
   const count = Number(results?.[0]?.[1] ?? 0);
   const retryAfterSeconds = (window + 1) * windowSeconds - now;
   return { allowed: count <= limit, retryAfterSeconds: Math.max(1, retryAfterSeconds) };
 }
 
 /** Client address for rate limiting: right-most X-Forwarded-For entry behind a trusted proxy. */
-export function clientAddress(req: Request, socketAddress: string | null, trustProxy: boolean): string {
+export function clientAddress(
+  req: Request,
+  socketAddress: string | null,
+  trustProxy: boolean,
+): string {
   if (trustProxy) {
     const xff = req.headers.get('x-forwarded-for');
     const last = xff?.split(',').pop()?.trim();

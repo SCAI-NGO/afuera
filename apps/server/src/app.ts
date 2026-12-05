@@ -34,7 +34,8 @@ const CONTENT_TYPES: Record<string, string> = {
   png: 'image/png',
 };
 
-async function serveFile(relative: string, immutable: boolean, method: string): Promise<Response> {
+/** Serves a static file. Bun drops the body of HEAD responses itself and keeps the real length. */
+async function serveFile(relative: string, immutable: boolean): Promise<Response> {
   const root = loadConfig().webDir;
   const path = normalize(join(root, relative));
   if (!path.startsWith(root)) return notFound();
@@ -47,12 +48,15 @@ async function serveFile(relative: string, immutable: boolean, method: string): 
     'cache-control': immutable ? 'private, max-age=31536000, immutable' : 'no-store',
   };
   if (ext === 'html') headers['content-security-policy'] = CSP;
-  return new Response(method === 'HEAD' ? null : file, { headers });
+  return new Response(file, { headers });
 }
 
 function buildApi(addressOf: AddressOf): Hono<ApiEnv> {
   const api = new Hono<ApiEnv>().basePath('/api');
-  api.use('*', bodyLimit({ maxSize: 1024 * 1024, onError: () => json({ error: 'too_large' }, 413) }));
+  api.use(
+    '*',
+    bodyLimit({ maxSize: 1024 * 1024, onError: () => json({ error: 'too_large' }, 413) }),
+  );
   api.use('*', sameOrigin);
   registerAuthRoutes(api, addressOf);
   const authed = new Hono<ApiEnv>();
@@ -86,20 +90,21 @@ export function createHandler(addressOf: AddressOf): (req: Request) => Promise<R
 
     if (method === 'GET' || method === 'HEAD') {
       const page = PUBLIC_PAGES[path];
-      if (page) return serveFile(page, false, method);
-      if (path === '/healthz') return new Response('ok\n', { headers: { 'content-type': 'text/plain' } });
+      if (page) return serveFile(page, false);
+      if (path === '/healthz')
+        return new Response('ok\n', { headers: { 'content-type': 'text/plain' } });
       if (path.startsWith('/s/')) {
         const name = path.slice(3);
-        return ASSET_RE.test(name) ? serveFile(`public/s/${name}`, true, method) : notFound();
+        return ASSET_RE.test(name) ? serveFile(`public/s/${name}`, true) : notFound();
       }
       if (path === '/app' || path.startsWith('/app/')) {
         // The application bundle exists only for a valid session.
         if (!(await getSession(req))) return notFound();
         if (path.startsWith('/app/assets/')) {
           const name = path.slice('/app/assets/'.length);
-          return ASSET_RE.test(name) ? serveFile(`app/assets/${name}`, true, method) : notFound();
+          return ASSET_RE.test(name) ? serveFile(`app/assets/${name}`, true) : notFound();
         }
-        return serveFile('app/index.html', false, method);
+        return serveFile('app/index.html', false);
       }
     }
     return proxy(req, url);

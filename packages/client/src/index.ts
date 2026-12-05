@@ -28,6 +28,7 @@ import {
   wrapVaultKeyWithPassword,
   wrapVaultKeyWithRecovery,
 } from '@afuera/crypto-formats';
+import { canonicalPin } from '@afuera/crypto-formats';
 import type {
   ApiErrorBody,
   LoginFinishResponse,
@@ -40,7 +41,6 @@ import type {
   StoredCredential,
   TokenSummary,
 } from '@afuera/shared';
-import { canonicalPin } from '@afuera/crypto-formats';
 import { pinFromTemplate } from '@afuera/shared';
 
 /** sessionStorage key under which a tab keeps its KEK between the login page and the app. */
@@ -127,7 +127,9 @@ export async function registerWithInvite(
   args: { code: string; username: string; password: string; recoveryKey: Uint8Array },
 ): Promise<Opened> {
   await opaqueReady;
-  const { clientRegistrationState, registrationRequest } = opaque.startRegistration({ password: args.password });
+  const { clientRegistrationState, registrationRequest } = opaque.startRegistration({
+    password: args.password,
+  });
   const start = await api.call<RegisterStartResponse>('POST', '/register/start', {
     code: args.code,
     username: args.username,
@@ -145,7 +147,11 @@ export async function registerWithInvite(
     sessionId: start.sessionId,
     registrationRecord,
     vaultKeyPassword: wrapVaultKeyWithPassword(kek, start.userId, vaultKey),
-    vaultKeyRecovery: wrapVaultKeyWithRecovery(recoveryKek(args.recoveryKey), start.userId, vaultKey),
+    vaultKeyRecovery: wrapVaultKeyWithRecovery(
+      recoveryKek(args.recoveryKey),
+      start.userId,
+      vaultKey,
+    ),
     recoveryVerifier: toB64url(recoveryVerifier(args.recoveryKey)),
   });
   return { userId: start.userId, vaultKey, kek };
@@ -155,7 +161,10 @@ export async function registerWithInvite(
 export async function login(api: Api, username: string, password: string): Promise<Opened> {
   await opaqueReady;
   const { clientLoginState, startLoginRequest } = opaque.startLogin({ password });
-  const start = await api.call<LoginStartResponse>('POST', '/login/start', { username, startLoginRequest });
+  const start = await api.call<LoginStartResponse>('POST', '/login/start', {
+    username,
+    startLoginRequest,
+  });
   const finished = opaque.finishLogin({
     clientLoginState,
     loginResponse: start.loginResponse,
@@ -182,13 +191,19 @@ export async function recover(
 ): Promise<Opened> {
   await opaqueReady;
   const key = parseRecoveryKey(args.recoveryKeyText);
-  const { clientRegistrationState, registrationRequest } = opaque.startRegistration({ password: args.newPassword });
+  const { clientRegistrationState, registrationRequest } = opaque.startRegistration({
+    password: args.newPassword,
+  });
   const start = await api.call<RecoverStartResponse>('POST', '/recover/start', {
     username: args.username,
     recoveryVerifier: toB64url(recoveryVerifier(key)),
     registrationRequest,
   });
-  const vaultKey = unwrapVaultKeyWithRecovery(recoveryKek(key), start.userId, start.vaultKeyRecovery);
+  const vaultKey = unwrapVaultKeyWithRecovery(
+    recoveryKek(key),
+    start.userId,
+    start.vaultKeyRecovery,
+  );
   const { registrationRecord, exportKey } = opaque.finishRegistration({
     clientRegistrationState,
     registrationResponse: start.registrationResponse,
@@ -205,10 +220,18 @@ export async function recover(
 }
 
 /** Re-registers the password while signed in. Only the vault key's password wrap changes. Returns the new KEK. */
-export async function changePassword(api: Api, unlocked: Unlocked, newPassword: string): Promise<Uint8Array> {
+export async function changePassword(
+  api: Api,
+  unlocked: Unlocked,
+  newPassword: string,
+): Promise<Uint8Array> {
   await opaqueReady;
-  const { clientRegistrationState, registrationRequest } = opaque.startRegistration({ password: newPassword });
-  const start = await api.call<PasswordStartResponse>('POST', '/me/password/start', { registrationRequest });
+  const { clientRegistrationState, registrationRequest } = opaque.startRegistration({
+    password: newPassword,
+  });
+  const start = await api.call<PasswordStartResponse>('POST', '/me/password/start', {
+    registrationRequest,
+  });
   const { registrationRecord, exportKey } = opaque.finishRegistration({
     clientRegistrationState,
     registrationResponse: start.registrationResponse,
@@ -228,7 +251,11 @@ export async function changePassword(api: Api, unlocked: Unlocked, newPassword: 
 export async function replaceRecoveryKey(api: Api, unlocked: Unlocked): Promise<string> {
   const { key, text } = newRecoveryKey();
   await api.call('PUT', '/me/recovery', {
-    vaultKeyRecovery: wrapVaultKeyWithRecovery(recoveryKek(key), unlocked.userId, unlocked.vaultKey),
+    vaultKeyRecovery: wrapVaultKeyWithRecovery(
+      recoveryKek(key),
+      unlocked.userId,
+      unlocked.vaultKey,
+    ),
     recoveryVerifier: toB64url(recoveryVerifier(key)),
   });
   return text;
@@ -264,7 +291,9 @@ export type PinState = 'ok' | 'changed' | 'removed';
 export function pinState(credential: Credential, templates: ServiceTemplate[]): PinState {
   const t = templates.find((x) => x.slug === credential.payload.slug);
   if (!t) return 'removed';
-  return canonicalPin(credential.payload.pin) === canonicalPin(pinFromTemplate(t)) ? 'ok' : 'changed';
+  return canonicalPin(credential.payload.pin) === canonicalPin(pinFromTemplate(t))
+    ? 'ok'
+    : 'changed';
 }
 
 /** Lists and decrypts the user's credentials. Undecryptable records are skipped. */
@@ -279,7 +308,9 @@ export async function listCredentials(api: Api, unlocked: Unlocked): Promise<Cre
       // A blob that does not open is not shown; it cannot be used either.
     }
   }
-  return out.sort((a, b) => `${a.payload.slug}/${a.payload.label}`.localeCompare(`${b.payload.slug}/${b.payload.label}`));
+  return out.sort((a, b) =>
+    `${a.payload.slug}/${a.payload.label}`.localeCompare(`${b.payload.slug}/${b.payload.label}`),
+  );
 }
 
 function newId(): string {
@@ -296,7 +327,13 @@ export async function addCredential(
 ): Promise<Credential> {
   const id = newId();
   const dek = randomKey();
-  const payload: CredentialPayload = { v: 1, slug: template.slug, label, fields, pin: pinFromTemplate(template) };
+  const payload: CredentialPayload = {
+    v: 1,
+    slug: template.slug,
+    label,
+    fields,
+    pin: pinFromTemplate(template),
+  };
   await api.call('POST', '/credentials', {
     id,
     dek: wrapDek(unlocked.vaultKey, id, dek),
@@ -309,7 +346,11 @@ export async function addCredential(
  * Rewrites a credential under its existing DEK: new field values (key
  * rotation), a new label, or a confirmed new pin. Grants keep working.
  */
-export async function updateCredential(api: Api, credential: Credential, payload: CredentialPayload): Promise<Credential> {
+export async function updateCredential(
+  api: Api,
+  credential: Credential,
+  payload: CredentialPayload,
+): Promise<Credential> {
   await api.call('PUT', `/credentials/${credential.id}`, {
     payload: encryptCredential(credential.dek, credential.id, payload),
   });
@@ -317,8 +358,15 @@ export async function updateCredential(api: Api, credential: Credential, payload
 }
 
 /** Accepts the live template's destination for a credential whose pin changed. */
-export function confirmPin(api: Api, credential: Credential, template: ServiceTemplate): Promise<Credential> {
-  return updateCredential(api, credential, { ...credential.payload, pin: pinFromTemplate(template) });
+export function confirmPin(
+  api: Api,
+  credential: Credential,
+  template: ServiceTemplate,
+): Promise<Credential> {
+  return updateCredential(api, credential, {
+    ...credential.payload,
+    pin: pinFromTemplate(template),
+  });
 }
 
 /** Deletes a credential and every grant that names it. */
@@ -359,7 +407,8 @@ export async function createToken(
 ): Promise<string> {
   const slugs = new Set<string>();
   for (const c of args.credentials) {
-    if (slugs.has(c.payload.slug)) throw new Error('A token can use only one credential per service.');
+    if (slugs.has(c.payload.slug))
+      throw new Error('A token can use only one credential per service.');
     slugs.add(c.payload.slug);
   }
   const minted = mintToken();
@@ -395,7 +444,13 @@ export async function grant(
       await revokeGrant(api, token.id, other.id);
     }
   }
-  const sealed = sealGrant(fromB64url(token.publicKey), token.id, credential.id, credential.dek, credential.payload.slug);
+  const sealed = sealGrant(
+    fromB64url(token.publicKey),
+    token.id,
+    credential.id,
+    credential.dek,
+    credential.payload.slug,
+  );
   await api.call('PUT', `/tokens/${token.id}/grants/${credential.id}`, { sealed });
 }
 

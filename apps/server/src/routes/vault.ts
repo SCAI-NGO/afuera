@@ -61,7 +61,10 @@ export function registerVaultRoutes(app: Hono<ApiEnv>): void {
     const b = await body(c, v.object({ registrationRequest: blob(4096) }));
     const id = newOpaqueSessionId();
     await storeOpaqueState('password', id, { userId: user._id });
-    return json({ sessionId: id, registrationResponse: registrationResponse(user._id, b.registrationRequest) });
+    return json({
+      sessionId: id,
+      registrationResponse: registrationResponse(user._id, b.registrationRequest),
+    });
   });
 
   app.post('/me/password/finish', async (c) => {
@@ -190,7 +193,10 @@ export function registerVaultRoutes(app: Hono<ApiEnv>): void {
     }
     const ids = [...new Set(b.grants.map((g) => g.credentialId))];
     if (ids.length !== b.grants.length) return invalid(400);
-    if (ids.length && (await credentials.countDocuments({ _id: { $in: ids }, userId: user._id })) !== ids.length) {
+    if (
+      ids.length &&
+      (await credentials.countDocuments({ _id: { $in: ids }, userId: user._id })) !== ids.length
+    ) {
       return invalid(400);
     }
     try {
@@ -217,10 +223,18 @@ export function registerVaultRoutes(app: Hono<ApiEnv>): void {
     const credentialId = c.req.param('credentialId');
     const b = await body(c, v.object({ sealed: blob(1024) }));
     const { tokens, credentials } = await db();
-    if (!(await credentials.findOne({ _id: credentialId, userId: user._id }, { projection: { _id: 1 } }))) {
+    if (
+      !(await credentials.findOne(
+        { _id: credentialId, userId: user._id },
+        { projection: { _id: 1 } },
+      ))
+    ) {
       return notFound();
     }
-    const token = await tokens.findOne({ _id: tokenId, userId: user._id }, { projection: { grants: 1 } });
+    const token = await tokens.findOne(
+      { _id: tokenId, userId: user._id },
+      { projection: { grants: 1 } },
+    );
     if (!token) return notFound();
     const others = token.grants.filter((g) => g.credentialId !== credentialId);
     if (others.length >= MAX_GRANTS) return json({ error: 'too_many_grants' }, 409);

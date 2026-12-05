@@ -6,7 +6,15 @@
     "useIgnoreFile": true
   },
   "files": {
-    "ignore": ["dist", "dev-dist", "node_modules", "apps/web/dist", "apps/server/dist", "playwright-report", "test-results"]
+    "ignore": [
+      "dist",
+      "dev-dist",
+      "node_modules",
+      "apps/web/dist",
+      "apps/server/dist",
+      "playwright-report",
+      "test-results"
+    ]
   },
   "formatter": {
     "enabled": true,
@@ -24,7 +32,9 @@
       "arrowParentheses": "always"
     }
   },
-  "organizeImports": { "enabled": true },
+  "organizeImports": {
+    "enabled": true
+  },
   "linter": {
     "enabled": true,
     "rules": {
@@ -33,5 +43,17 @@
         "noExplicitAny": "warn"
       }
     }
-  }
+  },
+  "overrides": [
+    {
+      "include": ["**/tests/**", "e2e/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noNonNullAssertion": "off"
+          }
+        }
+      }
+    }
+  ]
 }

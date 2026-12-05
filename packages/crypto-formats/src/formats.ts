@@ -47,14 +47,17 @@ const KEY_BYTES = 32;
 const TAG_BYTES = 16;
 const HEADER_BYTES = 2;
 
-/** HKDF info labels. Part of the format: changing one is a new format version. */
+/**
+ * HKDF info labels. Part of the format: changing one is a new format version.
+ * Deliberately free of any product name, because they ship in the public login script.
+ */
 export const KdfLabel = {
-  passwordKek: 'afuera/v1/kek-password',
-  recoveryKek: 'afuera/v1/kek-recovery',
-  recoveryVerifier: 'afuera/v1/recovery-verifier',
-  tokenKey: 'afuera/v1/token-key',
-  tokenVerifier: 'afuera/v1/token-verifier',
-  seal: 'afuera/v1/seal',
+  passwordKek: 'v1/kek-password',
+  recoveryKek: 'v1/kek-recovery',
+  recoveryVerifier: 'v1/recovery-verifier',
+  tokenKey: 'v1/token-key',
+  tokenVerifier: 'v1/token-verifier',
+  seal: 'v1/seal',
 } as const;
 
 function kdf(ikm: Uint8Array, info: string, salt: Uint8Array = new Uint8Array(0)): Uint8Array {
@@ -84,10 +87,16 @@ export function encryptBlob(
 }
 
 /** Decrypts a symmetric blob, checking version, kind and context. Throws `FormatError` otherwise. */
-export function decryptBlob(kind: BlobKind, key: Uint8Array, context: string, blob: string): Uint8Array {
+export function decryptBlob(
+  kind: BlobKind,
+  key: Uint8Array,
+  context: string,
+  blob: string,
+): Uint8Array {
   assertKey(key);
   const bytes = fromB64url(blob);
-  if (bytes.length < HEADER_BYTES + NONCE_BYTES + TAG_BYTES) throw new FormatError('blob too short');
+  if (bytes.length < HEADER_BYTES + NONCE_BYTES + TAG_BYTES)
+    throw new FormatError('blob too short');
   if (bytes[0] !== FORMAT_VERSION) throw new FormatError('unsupported blob version');
   if (bytes[1] !== kind) throw new FormatError('unexpected blob kind');
   const nonce = bytes.subarray(HEADER_BYTES, HEADER_BYTES + NONCE_BYTES);
@@ -123,7 +132,11 @@ export function wrapVaultKeyWithPassword(
 }
 
 /** Unwraps the vault key with the password KEK. */
-export function unwrapVaultKeyWithPassword(kek: Uint8Array, userId: string, blob: string): Uint8Array {
+export function unwrapVaultKeyWithPassword(
+  kek: Uint8Array,
+  userId: string,
+  blob: string,
+): Uint8Array {
   return decryptBlob(BlobKind.VaultKeyPassword, kek, `vault-key:${userId}`, blob);
 }
 
@@ -152,11 +165,7 @@ export function formatRecoveryKey(key: Uint8Array): string {
 
 /** Parses a recovery key typed by a person: case, dashes and spaces are forgiven, as are I/L/O. */
 export function parseRecoveryKey(text: string): Uint8Array {
-  const clean = text
-    .toUpperCase()
-    .replace(/[\s-]/g, '')
-    .replace(/[IL]/g, '1')
-    .replace(/O/g, '0');
+  const clean = text.toUpperCase().replace(/[\s-]/g, '').replace(/[IL]/g, '1').replace(/O/g, '0');
   if (clean.length !== 52) throw new FormatError('recovery key has the wrong length');
   let bits = 0;
   let value = 0;
@@ -200,7 +209,11 @@ export function wrapVaultKeyWithRecovery(
 }
 
 /** Unwraps the vault key with the recovery KEK. */
-export function unwrapVaultKeyWithRecovery(kek: Uint8Array, userId: string, blob: string): Uint8Array {
+export function unwrapVaultKeyWithRecovery(
+  kek: Uint8Array,
+  userId: string,
+  blob: string,
+): Uint8Array {
   return decryptBlob(BlobKind.VaultKeyRecovery, kek, `vault-key:${userId}`, blob);
 }
 
@@ -240,7 +253,12 @@ export function canonicalPin(pin: Pin): string {
 }
 
 /** Wraps a credential's DEK under the vault key. */
-export function wrapDek(vaultKey: Uint8Array, credentialId: string, dek: Uint8Array, nonce?: Uint8Array): string {
+export function wrapDek(
+  vaultKey: Uint8Array,
+  credentialId: string,
+  dek: Uint8Array,
+  nonce?: Uint8Array,
+): string {
   return encryptBlob(BlobKind.CredentialDek, vaultKey, `credential:${credentialId}`, dek, nonce);
 }
 
@@ -266,7 +284,11 @@ export function encryptCredential(
 }
 
 /** Decrypts a credential payload and checks its shape. */
-export function decryptCredential(dek: Uint8Array, credentialId: string, blob: string): CredentialPayload {
+export function decryptCredential(
+  dek: Uint8Array,
+  credentialId: string,
+  blob: string,
+): CredentialPayload {
   const raw = decryptBlob(BlobKind.CredentialPayload, dek, `credential:${credentialId}`, blob);
   let parsed: unknown;
   try {
@@ -362,7 +384,10 @@ export function parseToken(token: string): ParsedToken | null {
   if (token.length !== 64 || !/^[A-Za-z0-9_-]+$/.test(token)) return null;
   const bytes = fromB64url(token);
   if (bytes.length !== TOKEN_STRING_BYTES) return null;
-  return { id: toB64url(bytes.subarray(0, TOKEN_ID_BYTES)), secret: bytes.subarray(TOKEN_ID_BYTES) };
+  return {
+    id: toB64url(bytes.subarray(0, TOKEN_ID_BYTES)),
+    secret: bytes.subarray(TOKEN_ID_BYTES),
+  };
 }
 
 /** Derives the verifier for a presented secret, for constant-time comparison with the stored one. */
@@ -372,11 +397,21 @@ export function tokenVerifier(secret: Uint8Array): Uint8Array {
 
 /** Decrypts a token's private key with its secret. */
 export function openTokenPrivateKey(secret: Uint8Array, tokenId: string, blob: string): Uint8Array {
-  return decryptBlob(BlobKind.TokenPrivateKey, kdf(secret, KdfLabel.tokenKey), `token:${tokenId}`, blob);
+  return decryptBlob(
+    BlobKind.TokenPrivateKey,
+    kdf(secret, KdfLabel.tokenKey),
+    `token:${tokenId}`,
+    blob,
+  );
 }
 
 /** Encrypts token metadata (its label) under the vault key. */
-export function encryptTokenMeta(vaultKey: Uint8Array, tokenId: string, label: string, nonce?: Uint8Array): string {
+export function encryptTokenMeta(
+  vaultKey: Uint8Array,
+  tokenId: string,
+  label: string,
+  nonce?: Uint8Array,
+): string {
   return encryptBlob(BlobKind.TokenMeta, vaultKey, `token:${tokenId}`, utf8(label), nonce);
 }
 
@@ -409,7 +444,9 @@ export function sealGrant(
   const nonce = deterministic.nonce ?? randomBytes(NONCE_BYTES);
   const aad = contextFor(BlobKind.SealedGrant, grantContext(tokenId, credentialId));
   const ct = xchacha20poly1305(key, nonce, aad).encrypt(concatBytes(dek, utf8(slug)));
-  return toB64url(concatBytes(new Uint8Array([FORMAT_VERSION, BlobKind.SealedGrant]), ephPub, nonce, ct));
+  return toB64url(
+    concatBytes(new Uint8Array([FORMAT_VERSION, BlobKind.SealedGrant]), ephPub, nonce, ct),
+  );
 }
 
 /** An opened grant. */
@@ -461,5 +498,5 @@ export function generateInviteCode(): string {
 
 /** What the server stores for an invite code. */
 export function hashInviteCode(code: string): string {
-  return toB64url(sha256(utf8(`afuera/v1/invite:${code}`)));
+  return toB64url(sha256(utf8(`v1/invite:${code}`)));
 }

@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>register</title>
+<script type="module" src="{{invite}}"></script>
+</head>
+<body>
+<form id="account">
+username <input name="username" autocomplete="username" autocapitalize="none" pattern="[a-z0-9][a-z0-9._\-]{1,31}" title="2-32 characters: a-z, 0-9, dot, dash, underscore" required><br>
+password <input type="password" name="password" autocomplete="new-password" minlength="10" required><br>
+again <input type="password" name="again" autocomplete="new-password" minlength="10" required><br>
+<input type="submit" value="next">
+</form>
+<form id="recovery" hidden>
+<p>This is your recovery key. It is shown once.</p>
+<pre id="key"></pre>
+<p>Write it down and keep it somewhere safe. If you lose your password and this key, your stored credentials are gone for good. Nobody can recover them, not even the administrator.</p>
+<p>type the last four characters of the key <input name="check" autocomplete="off" required size="6"></p>
+<p><label><input type="checkbox" name="ack" required> I have written down my recovery key.</label></p>
+<input type="submit" value="register">
+</form>
+<p id="msg"></p>
+</body>
+</html>

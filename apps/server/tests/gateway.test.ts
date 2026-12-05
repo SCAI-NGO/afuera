@@ -31,6 +31,7 @@ import {
   browser,
   dumpMongo,
   dumpRedis,
+  failure,
   startServer,
   startUpstream,
 } from './harness.js';
@@ -143,7 +144,9 @@ describe('onboarding', () => {
   });
 
   test('an invite works once', async () => {
-    const invite = await admin.api.call<{ code: string }>('POST', '/admin/invites', { expiresInHours: 1 });
+    const invite = await admin.api.call<{ code: string }>('POST', '/admin/invites', {
+      expiresInHours: 1,
+    });
     const rk = newRecoveryKey();
     recoveryTexts.push(rk.text);
     const b = browser(srv.base);
@@ -156,7 +159,12 @@ describe('onboarding', () => {
     user = { api: b.api, opened };
     const again = browser(srv.base);
     await expect(
-      registerWithInvite(again.api, { code: invite.code, username: 'mallory', password: 'x', recoveryKey: rk.key }),
+      registerWithInvite(again.api, {
+        code: invite.code,
+        username: 'mallory',
+        password: 'x',
+        recoveryKey: rk.key,
+      }),
     ).rejects.toBeInstanceOf(ApiError);
   });
 
@@ -164,21 +172,28 @@ describe('onboarding', () => {
     const b = browser(srv.base);
     const opened = await login(b.api, 'alice', MARK.userPassword);
     expect(opened.vaultKey).toEqual(user.opened.vaultKey);
-    const wrong = await login(browser(srv.base).api, 'alice', 'nope').catch((e) => e);
-    const unknown = await login(browser(srv.base).api, 'nobody', 'nope').catch((e) => e);
+    const wrong = await failure(login(browser(srv.base).api, 'alice', 'nope'));
+    const unknown = await failure(login(browser(srv.base).api, 'nobody', 'nope'));
     expect(wrong).toBeInstanceOf(ApiError);
     expect(unknown).toBeInstanceOf(ApiError);
     expect([wrong.status, wrong.body]).toEqual([unknown.status, unknown.body]);
   });
 
   test('a user is not an admin', async () => {
-    const res = await user.api.call('GET', '/admin/users').catch((e) => e);
+    const res = await failure(user.api.call('GET', '/admin/users'));
     expect(res.status).toBe(404);
   });
 
   test('the admin sees username, role, status and creation date only', async () => {
     const users = await admin.api.call<Record<string, unknown>[]>('GET', '/admin/users');
-    expect(Object.keys(users[0] ?? {}).sort()).toEqual(['createdAt', 'id', 'rateLimit', 'role', 'status', 'username']);
+    expect(Object.keys(users[0] ?? {}).sort()).toEqual([
+      'createdAt',
+      'id',
+      'rateLimit',
+      'role',
+      'status',
+      'username',
+    ]);
   });
 });
 
@@ -186,9 +201,11 @@ describe('gateway', () => {
   let token = '';
 
   test('templates are validated on save', async () => {
-    const bad = await admin.api.call('PUT', '/admin/templates/broken', { yaml: 'slug: broken\n' }).catch((e) => e);
+    const bad = await failure(
+      admin.api.call('PUT', '/admin/templates/broken', { yaml: 'slug: broken\n' }),
+    );
     expect(bad.status).toBe(400);
-    expect(bad.body.errors.length).toBeGreaterThan(0);
+    expect(bad.body?.errors?.length).toBeGreaterThan(0);
     await putTemplate(admin.api, 'mock', mockTemplateYaml(upstream.origin));
     await putTemplate(admin.api, 'mockq', queryTemplateYaml(upstream.origin));
   });
@@ -196,7 +213,11 @@ describe('gateway', () => {
   test('a stored credential and a token reach the upstream with the key injected', async () => {
     const t = (await templates(user.api)).find((x) => x.slug === 'mock')!;
     const cred = await addCredential(user.api, user.opened, t, 'work', { key: MARK.upstreamKey });
-    token = await createToken(user.api, user.opened, { label: 'laptop', expiresAt: null, credentials: [cred] });
+    token = await createToken(user.api, user.opened, {
+      label: 'laptop',
+      expiresAt: null,
+      credentials: [cred],
+    });
     tokens.push(token);
     const res = await fetch(`${srv.base}/mock/v1/echo/${MARK.path}?q=${MARK.query}`, {
       method: 'POST',
@@ -225,14 +246,18 @@ describe('gateway', () => {
   });
 
   test('mirrored inbound auth: the token where the upstream expects its key', async () => {
-    const res = await fetch(`${srv.base}/mock/v1/echo`, { headers: { 'x-mock-key': `KEY ${token}` } });
+    const res = await fetch(`${srv.base}/mock/v1/echo`, {
+      headers: { 'x-mock-key': `KEY ${token}` },
+    });
     expect(res.status).toBe(200);
     expect(upstream.seen.at(-1)!.headers['x-mock-key']).toBe(`KEY ${MARK.upstreamKey}`);
   });
 
   test('query injection and mirrored query auth', async () => {
     const t = (await templates(user.api)).find((x) => x.slug === 'mockq')!;
-    const cred = await addCredential(user.api, user.opened, t, 'private', { key: MARK.upstreamKey });
+    const cred = await addCredential(user.api, user.opened, t, 'private', {
+      key: MARK.upstreamKey,
+    });
     const [tok] = await listTokens(user.api, user.opened);
     expect(tok?.label).toBe('laptop');
     await grant(user.api, tok!, cred, await listCredentials(user.api, user.opened));
@@ -245,13 +270,16 @@ describe('gateway', () => {
 
   test('rate limit per token returns 429 with Retry-After', async () => {
     let last: Response | null = null;
-    for (let i = 0; i < 4; i++) last = await fetch(`${srv.base}/mockq/x`, { headers: { authorization: `Bearer ${token}` } });
+    for (let i = 0; i < 4; i++)
+      last = await fetch(`${srv.base}/mockq/x`, { headers: { authorization: `Bearer ${token}` } });
     expect(last?.status).toBe(429);
     expect(Number(last?.headers.get('retry-after'))).toBeGreaterThan(0);
   });
 
   test('streams are passed through without buffering', async () => {
-    const res = await fetch(`${srv.base}/mock/v1/stream`, { headers: { authorization: `Bearer ${token}` } });
+    const res = await fetch(`${srv.base}/mock/v1/stream`, {
+      headers: { authorization: `Bearer ${token}` },
+    });
     expect(res.headers.get('content-type')).toContain('text/event-stream');
     const reader = res.body!.getReader();
     const first = await reader.read();
@@ -275,23 +303,34 @@ describe('gateway', () => {
 
   test('method, path prefix, traversal and body size are enforced', async () => {
     const auth = { authorization: `Bearer ${token}` };
-    expect((await fetch(`${srv.base}/mock/v1/x`, { method: 'DELETE', headers: auth })).status).toBe(405);
+    expect((await fetch(`${srv.base}/mock/v1/x`, { method: 'DELETE', headers: auth })).status).toBe(
+      405,
+    );
     expect((await fetch(`${srv.base}/mock/v2/x`, { headers: auth })).status).toBe(403);
     expect((await fetch(`${srv.base}/mock/v1/%2e%2e/admin`, { headers: auth })).status).toBe(403);
     const big = 'x'.repeat(2000);
-    expect((await fetch(`${srv.base}/mock/v1/x`, { method: 'POST', headers: auth, body: big })).status).toBe(413);
+    expect(
+      (await fetch(`${srv.base}/mock/v1/x`, { method: 'POST', headers: auth, body: big })).status,
+    ).toBe(413);
   });
 
   test('upstream redirects are refused, not followed', async () => {
-    const res = await fetch(`${srv.base}/mock/v1/redirect`, { headers: { authorization: `Bearer ${token}` }, redirect: 'manual' });
+    const res = await fetch(`${srv.base}/mock/v1/redirect`, {
+      headers: { authorization: `Bearer ${token}` },
+      redirect: 'manual',
+    });
     expect(res.status).toBe(502);
     expect(res.headers.get('location')).toBeNull();
   });
 
   test('rotating the upstream key keeps the same token working', async () => {
-    const cred = (await listCredentials(user.api, user.opened)).find((c) => c.payload.slug === 'mock')!;
+    const cred = (await listCredentials(user.api, user.opened)).find(
+      (c) => c.payload.slug === 'mock',
+    )!;
     await updateCredential(user.api, cred, { ...cred.payload, fields: { key: MARK.rotatedKey } });
-    const res = await fetch(`${srv.base}/mock/v1/echo`, { headers: { authorization: `Bearer ${token}` } });
+    const res = await fetch(`${srv.base}/mock/v1/echo`, {
+      headers: { authorization: `Bearer ${token}` },
+    });
     expect(res.status).toBe(200);
     expect(upstream.seen.at(-1)!.headers['x-mock-key']).toBe(`KEY ${MARK.rotatedKey}`);
   });
@@ -300,19 +339,27 @@ describe('gateway', () => {
     const other = startUpstream();
     try {
       await putTemplate(admin.api, 'mock', mockTemplateYaml(other.origin));
-      const res = await fetch(`${srv.base}/mock/v1/echo`, { headers: { authorization: `Bearer ${token}` } });
+      const res = await fetch(`${srv.base}/mock/v1/echo`, {
+        headers: { authorization: `Bearer ${token}` },
+      });
       expect(res.status).toBe(404);
       expect(other.seen.length).toBe(0);
       const list = await templates(user.api);
-      const cred = (await listCredentials(user.api, user.opened)).find((c) => c.payload.slug === 'mock')!;
+      const cred = (await listCredentials(user.api, user.opened)).find(
+        (c) => c.payload.slug === 'mock',
+      )!;
       expect(pinState(cred, list)).toBe('changed');
       await confirmPin(user.api, cred, list.find((t) => t.slug === 'mock')!);
-      const ok = await fetch(`${srv.base}/mock/v1/echo`, { headers: { authorization: `Bearer ${token}` } });
+      const ok = await fetch(`${srv.base}/mock/v1/echo`, {
+        headers: { authorization: `Bearer ${token}` },
+      });
       expect(ok.status).toBe(200);
       expect(other.seen.length).toBe(1);
     } finally {
       await putTemplate(admin.api, 'mock', mockTemplateYaml(upstream.origin));
-      const cred = (await listCredentials(user.api, user.opened)).find((c) => c.payload.slug === 'mock')!;
+      const cred = (await listCredentials(user.api, user.opened)).find(
+        (c) => c.payload.slug === 'mock',
+      )!;
       await confirmPin(user.api, cred, (await templates(user.api)).find((t) => t.slug === 'mock')!);
       other.stop();
     }
@@ -323,17 +370,29 @@ describe('gateway', () => {
     const q = creds.find((c) => c.payload.slug === 'mockq')!;
     const [tok] = await listTokens(user.api, user.opened);
     // Lift the limit the earlier test exhausted; rate limits are not part of the pin.
-    await putTemplate(admin.api, 'mockq', queryTemplateYaml(upstream.origin).replace('perTokenPerMinute: 3', 'perTokenPerMinute: 1000'));
-    expect((await fetch(`${srv.base}/mockq/x`, { headers: { authorization: `Bearer ${token}` } })).status).toBe(200);
+    await putTemplate(
+      admin.api,
+      'mockq',
+      queryTemplateYaml(upstream.origin).replace('perTokenPerMinute: 3', 'perTokenPerMinute: 1000'),
+    );
+    expect(
+      (await fetch(`${srv.base}/mockq/x`, { headers: { authorization: `Bearer ${token}` } }))
+        .status,
+    ).toBe(200);
     await revokeGrant(user.api, tok!.id, q.id);
-    const res = await fetch(`${srv.base}/mockq/x`, { headers: { authorization: `Bearer ${token}` } });
+    const res = await fetch(`${srv.base}/mockq/x`, {
+      headers: { authorization: `Bearer ${token}` },
+    });
     expect(res.status).toBe(404);
   });
 
   test('template YAML exports and imports', async () => {
     const yaml = await admin.api.text('/admin/templates/export');
     expect(yaml).toContain('slug: mock');
-    const r = await admin.api.call<{ skipped: string[] }>('POST', '/admin/templates/import', { yaml, replaceExisting: false });
+    const r = await admin.api.call<{ skipped: string[] }>('POST', '/admin/templates/import', {
+      yaml,
+      replaceExisting: false,
+    });
     expect(r.skipped.sort()).toEqual(['mock', 'mockq']);
   });
 });
@@ -341,25 +400,35 @@ describe('gateway', () => {
 describe('account', () => {
   test('recovery sets a new password and keeps the vault', async () => {
     const b = browser(srv.base);
-    const opened = await recover(b.api, { username: 'alice', recoveryKeyText: recoveryTexts[1]!, newPassword: MARK.newPassword });
+    const opened = await recover(b.api, {
+      username: 'alice',
+      recoveryKeyText: recoveryTexts[1]!,
+      newPassword: MARK.newPassword,
+    });
     expect(opened.vaultKey).toEqual(user.opened.vaultKey);
     expect((await listCredentials(b.api, opened)).length).toBe(2);
-    await expect(login(browser(srv.base).api, 'alice', MARK.userPassword)).rejects.toBeInstanceOf(ApiError);
+    await expect(login(browser(srv.base).api, 'alice', MARK.userPassword)).rejects.toBeInstanceOf(
+      ApiError,
+    );
     user = { api: b.api, opened: await login(browser(srv.base).api, 'alice', MARK.newPassword) };
     user.api = b.api;
   });
 
   test('a wrong recovery key fails like an unknown user', async () => {
-    const wrong = await recover(browser(srv.base).api, {
-      username: 'alice',
-      recoveryKeyText: recoveryTexts[0]!,
-      newPassword: 'x',
-    }).catch((e) => e);
-    const unknown = await recover(browser(srv.base).api, {
-      username: 'nobody',
-      recoveryKeyText: recoveryTexts[0]!,
-      newPassword: 'x',
-    }).catch((e) => e);
+    const wrong = await failure(
+      recover(browser(srv.base).api, {
+        username: 'alice',
+        recoveryKeyText: recoveryTexts[0]!,
+        newPassword: 'x',
+      }),
+    );
+    const unknown = await failure(
+      recover(browser(srv.base).api, {
+        username: 'nobody',
+        recoveryKeyText: recoveryTexts[0]!,
+        newPassword: 'x',
+      }),
+    );
     expect([wrong.status, wrong.body]).toEqual([unknown.status, unknown.body]);
   });
 
@@ -367,9 +436,21 @@ describe('account', () => {
     const users = await admin.api.call<{ id: string; username: string }[]>('GET', '/admin/users');
     const alice = users.find((u) => u.username === 'alice')!;
     await admin.api.call('PATCH', `/admin/users/${alice.id}`, { status: 'disabled' });
-    expect((await fetch(`${srv.base}/mock/v1/echo`, { headers: { authorization: `Bearer ${tokens[0]}` } })).status).toBe(404);
+    expect(
+      (
+        await fetch(`${srv.base}/mock/v1/echo`, {
+          headers: { authorization: `Bearer ${tokens[0]}` },
+        })
+      ).status,
+    ).toBe(404);
     await admin.api.call('PATCH', `/admin/users/${alice.id}`, { status: 'active' });
-    expect((await fetch(`${srv.base}/mock/v1/echo`, { headers: { authorization: `Bearer ${tokens[0]}` } })).status).toBe(200);
+    expect(
+      (
+        await fetch(`${srv.base}/mock/v1/echo`, {
+          headers: { authorization: `Bearer ${tokens[0]}` },
+        })
+      ).status,
+    ).toBe(200);
   });
 
   test('an expired token is a 404', async () => {
@@ -382,25 +463,50 @@ describe('account', () => {
       credentials: creds.filter((c) => c.payload.slug === 'mock'),
     });
     tokens.push(t);
-    expect((await fetch(`${srv.base}/mock/v1/echo`, { headers: { authorization: `Bearer ${t}` } })).status).toBe(200);
+    expect(
+      (await fetch(`${srv.base}/mock/v1/echo`, { headers: { authorization: `Bearer ${t}` } }))
+        .status,
+    ).toBe(200);
     await Bun.sleep(1700);
-    expect((await fetch(`${srv.base}/mock/v1/echo`, { headers: { authorization: `Bearer ${t}` } })).status).toBe(404);
+    expect(
+      (await fetch(`${srv.base}/mock/v1/echo`, { headers: { authorization: `Bearer ${t}` } }))
+        .status,
+    ).toBe(404);
   });
 
   test('the kill switch deletes everything at once', async () => {
-    const invite = await admin.api.call<{ code: string }>('POST', '/admin/invites', { expiresInHours: 1 });
+    const invite = await admin.api.call<{ code: string }>('POST', '/admin/invites', {
+      expiresInHours: 1,
+    });
     const b = browser(srv.base);
     const rk = newRecoveryKey();
     recoveryTexts.push(rk.text);
-    const opened = await registerWithInvite(b.api, { code: invite.code, username: 'bob', password: MARK.userPassword, recoveryKey: rk.key });
+    const opened = await registerWithInvite(b.api, {
+      code: invite.code,
+      username: 'bob',
+      password: MARK.userPassword,
+      recoveryKey: rk.key,
+    });
     const t = (await templates(b.api)).find((x) => x.slug === 'mock')!;
     const cred = await addCredential(b.api, opened, t, 'x', { key: MARK.upstreamKey });
-    const tok = await createToken(b.api, opened, { label: 'x', expiresAt: null, credentials: [cred] });
+    const tok = await createToken(b.api, opened, {
+      label: 'x',
+      expiresAt: null,
+      credentials: [cred],
+    });
     tokens.push(tok);
-    expect((await fetch(`${srv.base}/mock/v1/echo`, { headers: { authorization: `Bearer ${tok}` } })).status).toBe(200);
+    expect(
+      (await fetch(`${srv.base}/mock/v1/echo`, { headers: { authorization: `Bearer ${tok}` } }))
+        .status,
+    ).toBe(200);
     await destroyAccount(b.api, 'bob');
-    expect((await fetch(`${srv.base}/mock/v1/echo`, { headers: { authorization: `Bearer ${tok}` } })).status).toBe(404);
-    await expect(login(browser(srv.base).api, 'bob', MARK.userPassword)).rejects.toBeInstanceOf(ApiError);
+    expect(
+      (await fetch(`${srv.base}/mock/v1/echo`, { headers: { authorization: `Bearer ${tok}` } }))
+        .status,
+    ).toBe(404);
+    await expect(login(browser(srv.base).api, 'bob', MARK.userPassword)).rejects.toBeInstanceOf(
+      ApiError,
+    );
     const users = await admin.api.call<{ username: string }[]>('GET', '/admin/users');
     expect(users.map((u) => u.username)).not.toContain('bob');
   });
@@ -413,7 +519,12 @@ describe('zero logging', () => {
       mongo: await dumpMongo(srv.dbName),
       redis: await dumpRedis(srv.redisDb),
     };
-    const needles = [...Object.values(MARK), ...tokens, ...tokens.map((t) => t.slice(22)), ...recoveryTexts];
+    const needles = [
+      ...Object.values(MARK),
+      ...tokens,
+      ...tokens.map((t) => t.slice(22)),
+      ...recoveryTexts,
+    ];
     for (const [where, text] of Object.entries(haystacks)) {
       for (const needle of needles) {
         if (text.includes(needle)) throw new Error(`a marker leaked into ${where}`);

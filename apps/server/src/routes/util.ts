@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import type { Role } from '@afuera/shared';
 import type { Context, MiddlewareHandler } from 'hono';
 import * as v from 'valibot';
-import type { Role } from '@afuera/shared';
 import { json, notFound } from '../http.js';
 import { type Session, getSession } from '../session.js';
 
@@ -24,7 +24,10 @@ export class BadRequest extends Error {
 }
 
 /** Parses and validates a JSON body. */
-export async function body<S extends v.GenericSchema>(c: Context, schema: S): Promise<v.InferOutput<S>> {
+export async function body<S extends v.GenericSchema>(
+  c: Context,
+  schema: S,
+): Promise<v.InferOutput<S>> {
   let raw: unknown;
   try {
     raw = await c.req.json();

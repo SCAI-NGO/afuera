@@ -71,7 +71,9 @@ const FieldSchema = v.object({
   type: v.picklist(['secret', 'text', 'select']),
   required: v.optional(v.boolean(), true),
   help: v.optional(v.pipe(v.string(), v.maxLength(500))),
-  pattern: v.optional(v.pipe(v.string(), v.check(isValidRegex, 'pattern is not a valid regular expression'))),
+  pattern: v.optional(
+    v.pipe(v.string(), v.check(isValidRegex, 'pattern is not a valid regular expression')),
+  ),
   options: v.optional(v.array(v.pipe(v.string(), v.minLength(1), v.maxLength(200)))),
 });
 
@@ -90,8 +92,14 @@ const TemplateObjectSchema = v.object({
   displayName: v.pipe(v.string(), v.minLength(1), v.maxLength(100)),
   description: v.optional(v.pipe(v.string(), v.maxLength(1000)), ''),
   upstream: v.object({
-    origin: v.pipe(v.string(), v.check(isPlainOrigin, 'origin must be scheme://host[:port] and nothing else')),
-    basePath: v.optional(v.pipe(v.string(), v.regex(/^\/[^?#]*$/, 'basePath must start with /')), '/'),
+    origin: v.pipe(
+      v.string(),
+      v.check(isPlainOrigin, 'origin must be scheme://host[:port] and nothing else'),
+    ),
+    basePath: v.optional(
+      v.pipe(v.string(), v.regex(/^\/[^?#]*$/, 'basePath must start with /')),
+      '/',
+    ),
   }),
   allow: v.object({
     methods: v.pipe(v.array(v.picklist(HTTP_METHODS)), v.minLength(1)),
@@ -123,7 +131,9 @@ export type ServiceTemplate = v.InferOutput<typeof TemplateObjectSchema>;
 export type TemplateField = ServiceTemplate['fields'][number];
 
 /** Result of validating a template: the normalised template, or human-readable problems. */
-export type TemplateResult = { ok: true; template: ServiceTemplate } | { ok: false; errors: string[] };
+export type TemplateResult =
+  | { ok: true; template: ServiceTemplate }
+  | { ok: false; errors: string[] };
 
 /** Validates an untrusted object as a service template, including cross-field rules. */
 export function validateTemplate(input: unknown): TemplateResult {

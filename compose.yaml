@@ -1,0 +1,78 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+#
+# Runs the published image with MongoDB and Redis on this machine.
+#   cp .env.example .env   # fill in OPAQUE_SERVER_SETUP
+#   docker compose up -d
+#   docker compose exec afuera afuera bootstrap
+# For a public server behind Traefik see deploy/komodo/ and docs/deployment.md.
+
+services:
+  afuera:
+    image: ${AFUERA_IMAGE:-ghcr.io/scai-ngo/afuera:latest}
+    restart: unless-stopped
+    environment:
+      AFUERA_MONGO_URL: mongodb://mongo:27017/afuera
+      AFUERA_REDIS_URL: redis://redis:6379/0
+      OPAQUE_SERVER_SETUP: ${OPAQUE_SERVER_SETUP:?set OPAQUE_SERVER_SETUP, see .env.example}
+      AFUERA_PUBLIC_URL: ${AFUERA_PUBLIC_URL:-}
+      AFUERA_TRUST_PROXY: ${AFUERA_TRUST_PROXY:-false}
+      AFUERA_SECURE_COOKIES: ${AFUERA_SECURE_COOKIES:-true}
+      AFUERA_SESSION_TTL_HOURS: ${AFUERA_SESSION_TTL_HOURS:-12}
+      AFUERA_NOT_FOUND_FLOOR_MS: ${AFUERA_NOT_FOUND_FLOOR_MS:-150}
+      AFUERA_NOT_FOUND_JITTER_MS: ${AFUERA_NOT_FOUND_JITTER_MS:-50}
+    ports:
+      - "127.0.0.1:${AFUERA_PORT:-8080}:8080"
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: ${AFUERA_MEM_LIMIT:-512m}
+    # afuera prints only static lines (start-up, error classes); keep them small.
+    logging:
+      driver: json-file
+      options: { max-size: 1m, max-file: "2" }
+    depends_on:
+      mongo: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    networks: [default, egress]
+
+  mongo:
+    image: ${AFUERA_MONGO_IMAGE:-mongo:8}
+    restart: unless-stopped
+    hostname: mongo
+    # Slow-query log lines would contain query filters; push the threshold out of reach.
+    command: ["mongod", "--quiet", "--slowms", "600000"]
+    volumes: [mongo-data:/data/db]
+    mem_limit: ${AFUERA_MONGO_MEM_LIMIT:-1g}
+    logging: { driver: none }
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks: [default]
+
+  redis:
+    image: ${AFUERA_REDIS_IMAGE:-redis:8-alpine}
+    restart: unless-stopped
+    # No persistence at all: sessions, OPAQUE state and rate-limit counters live in memory only.
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--loglevel", "warning"]
+    mem_limit: ${AFUERA_REDIS_MEM_LIMIT:-256m}
+    read_only: true
+    logging: { driver: none }
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    networks: [default]
+
+networks:
+  # Database and cache only; no route out.
+  default:
+    internal: true
+  # afuera's way to the upstream services (and the published port).
+  egress: {}
+
+volumes:
+  mongo-data:

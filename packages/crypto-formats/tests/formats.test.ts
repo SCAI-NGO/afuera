@@ -6,6 +6,7 @@ import {
   FormatError,
   decryptCredential,
   decryptTokenMeta,
+  equalBytes,
   formatRecoveryKey,
   fromB64url,
   mintToken,
@@ -15,14 +16,13 @@ import {
   parseToken,
   passwordKek,
   randomKey,
+  recoveryKek,
   sealGrant,
   toB64url,
   tokenVerifier,
   unwrapDek,
   unwrapVaultKeyWithPassword,
   unwrapVaultKeyWithRecovery,
-  recoveryKek,
-  equalBytes,
 } from '../src/index.js';
 import { PAYLOAD, buildVectors, seq } from './vector-inputs.js';
 import vectors from './vectors.json';
@@ -34,7 +34,7 @@ describe('test vectors', () => {
 
   test('password KEK matches an independent HKDF implementation (node:crypto)', () => {
     const reference = new Uint8Array(
-      hkdfSync('sha256', seq(64, 1), new Uint8Array(0), 'afuera/v1/kek-password', 32),
+      hkdfSync('sha256', seq(64, 1), new Uint8Array(0), 'v1/kek-password', 32),
     );
     expect(toB64url(reference)).toBe(vectors.passwordKek);
   });
@@ -53,8 +53,16 @@ describe('test vectors', () => {
 
   test('recorded blobs open with the recorded keys', () => {
     const vaultKey = seq(32, 100);
-    expect(unwrapVaultKeyWithPassword(passwordKek(seq(64, 1)), 'user-vector', vectors.vaultKeyPassword)).toEqual(vaultKey);
-    expect(unwrapVaultKeyWithRecovery(recoveryKek(seq(32, 150)), 'user-vector', vectors.vaultKeyRecovery)).toEqual(vaultKey);
+    expect(
+      unwrapVaultKeyWithPassword(passwordKek(seq(64, 1)), 'user-vector', vectors.vaultKeyPassword),
+    ).toEqual(vaultKey);
+    expect(
+      unwrapVaultKeyWithRecovery(
+        recoveryKek(seq(32, 150)),
+        'user-vector',
+        vectors.vaultKeyRecovery,
+      ),
+    ).toEqual(vaultKey);
     const dek = unwrapDek(vaultKey, 'cred-vector', vectors.credentialDek);
     expect(dek).toEqual(seq(32, 200));
     expect(decryptCredential(dek, 'cred-vector', vectors.credentialPayload)).toEqual(PAYLOAD);
@@ -62,7 +70,10 @@ describe('test vectors', () => {
     expect(parsed?.id).toBe(vectors.tokenId);
     const priv = openTokenPrivateKey(parsed!.secret, vectors.tokenId, vectors.tokenPrivateKey);
     expect(priv).toEqual(seq(32, 70));
-    expect(openGrant(priv, vectors.tokenId, 'cred-vector', vectors.sealedGrant)).toEqual({ dek, slug: 'example-com' });
+    expect(openGrant(priv, vectors.tokenId, 'cred-vector', vectors.sealedGrant)).toEqual({
+      dek,
+      slug: 'example-com',
+    });
     expect(decryptTokenMeta(vaultKey, vectors.tokenId, vectors.tokenMeta)).toBe('laptop');
   });
 });
@@ -71,12 +82,18 @@ describe('binding and tamper resistance', () => {
   const vaultKey = seq(32, 100);
 
   test('a blob does not open under another owner context', () => {
-    expect(() => unwrapDek(vaultKey, 'other-credential', vectors.credentialDek)).toThrow(FormatError);
-    expect(() => unwrapVaultKeyWithPassword(passwordKek(seq(64, 1)), 'other-user', vectors.vaultKeyPassword)).toThrow(FormatError);
+    expect(() => unwrapDek(vaultKey, 'other-credential', vectors.credentialDek)).toThrow(
+      FormatError,
+    );
+    expect(() =>
+      unwrapVaultKeyWithPassword(passwordKek(seq(64, 1)), 'other-user', vectors.vaultKeyPassword),
+    ).toThrow(FormatError);
   });
 
   test('a blob of one kind is refused as another kind', () => {
-    expect(() => unwrapVaultKeyWithRecovery(passwordKek(seq(64, 1)), 'user-vector', vectors.vaultKeyPassword)).toThrow(FormatError);
+    expect(() =>
+      unwrapVaultKeyWithRecovery(passwordKek(seq(64, 1)), 'user-vector', vectors.vaultKeyPassword),
+    ).toThrow(FormatError);
   });
 
   test('any flipped byte is detected', () => {
@@ -90,7 +107,9 @@ describe('binding and tamper resistance', () => {
 
   test('a sealed grant moved to another credential id does not open', () => {
     const priv = seq(32, 70);
-    expect(() => openGrant(priv, vectors.tokenId, 'cred-other', vectors.sealedGrant)).toThrow(FormatError);
+    expect(() => openGrant(priv, vectors.tokenId, 'cred-other', vectors.sealedGrant)).toThrow(
+      FormatError,
+    );
   });
 
   test('a grant sealed to one token does not open with another', () => {

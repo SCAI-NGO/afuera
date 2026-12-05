@@ -1,0 +1,134 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+@import "tailwindcss";
+
+/*
+ * Console look: near-black ground, phosphor green text, cyan and magenta
+ * accents. Readability first: WCAG AA contrast everywhere, effects limited to
+ * headings and transitions, and none at all under prefers-reduced-motion.
+ */
+@theme {
+  --font-mono: ui-monospace, "JetBrains Mono", "Fira Code", "Cascadia Code", Menlo, Consolas,
+    monospace;
+  --color-ground: #07090c;
+  --color-panel: #0d1117;
+  --color-line: #1f2a33;
+  --color-ink: #d7ffe9;
+  --color-dim: #8fb3a3;
+  --color-phosphor: #4dffa6;
+  --color-cyan: #36e3ff;
+  --color-magenta: #ff4fd8;
+  --color-warn: #ffcc4d;
+  --color-danger: #ff5c6c;
+}
+
+html {
+  background: var(--color-ground);
+  color: var(--color-ink);
+  font-family: var(--font-mono);
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: repeating-linear-gradient(0deg, rgb(255 255 255 / 0.018) 0 1px, transparent 1px 3px),
+    radial-gradient(ellipse at top, #0c1a17 0%, var(--color-ground) 60%);
+}
+
+::selection {
+  background: var(--color-magenta);
+  color: var(--color-ground);
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-cyan);
+  outline-offset: 2px;
+}
+
+.glitch {
+  position: relative;
+  display: inline-block;
+  color: var(--color-phosphor);
+  text-shadow: 0 0 6px rgb(77 255 166 / 0.35);
+}
+
+.glitch::before,
+.glitch::after {
+  content: attr(data-text);
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+}
+
+.glitch::before {
+  color: var(--color-cyan);
+  animation: glitch-a 7s infinite steps(1);
+}
+
+.glitch::after {
+  color: var(--color-magenta);
+  animation: glitch-b 9s infinite steps(1);
+}
+
+@keyframes glitch-a {
+  0%,
+  96%,
+  100% {
+    opacity: 0;
+    transform: none;
+  }
+  97% {
+    opacity: 0.8;
+    transform: translate(-2px, 1px);
+    clip-path: inset(10% 0 55% 0);
+  }
+  98% {
+    opacity: 0.8;
+    transform: translate(2px, -1px);
+    clip-path: inset(60% 0 10% 0);
+  }
+}
+
+@keyframes glitch-b {
+  0%,
+  93%,
+  100% {
+    opacity: 0;
+    transform: none;
+  }
+  94% {
+    opacity: 0.7;
+    transform: translate(2px, 0);
+    clip-path: inset(30% 0 40% 0);
+  }
+  95% {
+    opacity: 0.7;
+    transform: translate(-1px, 1px);
+    clip-path: inset(70% 0 5% 0);
+  }
+}
+
+.fade-in {
+  animation: fade-in 180ms ease-out;
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .glitch::before,
+  .glitch::after,
+  .fade-in {
+    animation: none;
+  }
+}

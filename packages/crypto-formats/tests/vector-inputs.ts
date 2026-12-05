@@ -46,14 +46,29 @@ export function buildVectors(): Record<string, string> {
   const dek = seq(32, 200);
   const userId = 'user-vector';
   const credentialId = 'cred-vector';
-  const token = mintToken({ id: seq(16, 10), secret: seq(32, 30), privateKey: seq(32, 70), nonce: seq(24, 5) });
+  const token = mintToken({
+    id: seq(16, 10),
+    secret: seq(32, 30),
+    privateKey: seq(32, 70),
+    nonce: seq(24, 5),
+  });
   return {
     passwordKek: toB64url(passwordKek(exportKey)),
-    vaultKeyPassword: wrapVaultKeyWithPassword(passwordKek(exportKey), userId, vaultKey, seq(24, 1)),
+    vaultKeyPassword: wrapVaultKeyWithPassword(
+      passwordKek(exportKey),
+      userId,
+      vaultKey,
+      seq(24, 1),
+    ),
     recoveryKeyText: formatRecoveryKey(recoveryKey),
     recoveryKek: toB64url(recoveryKek(recoveryKey)),
     recoveryVerifierHash: hashVerifier(recoveryVerifier(recoveryKey)),
-    vaultKeyRecovery: wrapVaultKeyWithRecovery(recoveryKek(recoveryKey), userId, vaultKey, seq(24, 2)),
+    vaultKeyRecovery: wrapVaultKeyWithRecovery(
+      recoveryKek(recoveryKey),
+      userId,
+      vaultKey,
+      seq(24, 2),
+    ),
     credentialDek: wrapDek(vaultKey, credentialId, dek, seq(24, 3)),
     credentialPayload: encryptCredential(dek, credentialId, PAYLOAD, seq(24, 4)),
     canonicalPin: canonicalPin(PAYLOAD.pin),

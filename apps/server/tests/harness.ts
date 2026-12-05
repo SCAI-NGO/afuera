@@ -7,10 +7,10 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { Api, type FetchLike } from '@afuera/client';
-import { ready, server as opaqueServer } from '@serenity-kit/opaque';
-import { MongoClient } from 'mongodb';
+import { Api, type ApiError, type FetchLike } from '@afuera/client';
+import { server as opaqueServer, ready } from '@serenity-kit/opaque';
 import { Redis } from 'ioredis';
+import { MongoClient } from 'mongodb';
 
 const SERVER_ENTRY = new URL('../src/index.ts', import.meta.url).pathname;
 
@@ -95,7 +95,12 @@ export async function startServer(overrides: Record<string, string> = {}): Promi
   const proc = Bun.spawn(['bun', SERVER_ENTRY, 'serve'], { env, stdout: 'pipe', stderr: 'pipe' });
   const pump = async (stream: ReadableStream<Uint8Array>) => {
     const decoder = new TextDecoder();
-    for await (const chunk of stream) out += decoder.decode(chunk);
+    const reader = stream.getReader();
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) return;
+      out += decoder.decode(value);
+    }
   };
   void pump(proc.stdout);
   void pump(proc.stderr);
@@ -188,7 +193,10 @@ export function startUpstream() {
       const body = req.method === 'GET' || req.method === 'HEAD' ? '' : await req.text();
       seen.push({ method: req.method, path: url.pathname, query: url.search, headers, body });
       if (url.pathname.endsWith('/redirect')) {
-        return new Response(null, { status: 302, headers: { location: 'https://elsewhere.example.net/' } });
+        return new Response(null, {
+          status: 302,
+          headers: { location: 'https://elsewhere.example.net/' },
+        });
       }
       if (url.pathname.endsWith('/stream')) {
         let i = 0;
@@ -226,4 +234,14 @@ export function startUpstream() {
     abortedCount: () => aborted,
     stop: () => server.stop(true),
   };
+}
+
+/** Awaits a promise that must fail with an API error, and returns the error. */
+export async function failure(p: Promise<unknown>): Promise<ApiError> {
+  try {
+    await p;
+  } catch (err) {
+    return err as ApiError;
+  }
+  throw new Error('expected the call to fail');
 }
