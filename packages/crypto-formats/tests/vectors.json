@@ -1,0 +1,19 @@
+{
+  "passwordKek": "fvj7N-2MnjT1KBXtXUEP_irNJAa57_5rdC4qWrDOSeY",
+  "vaultKeyPassword": "AQEBAgMEBQYHCAkKCwwNDg8QERITFBUWFxgHUgLPCSSR0Mo8GkN3G13Hu0GN-ZpU0g2uK0YjAbRL96F9J4daakrfqgWqQjccLhs",
+  "recoveryKeyText": "JTBS-H6CT-KEE9-V7MZ-M2GT-58X4-MPKA-FA59-NANT-SBDE-NYRB-3CNK-PJTG",
+  "recoveryKek": "OQaKFY8I9M4c6xPdDJ9Gd0g50VjdxTBjth0rLIbqgBw",
+  "recoveryVerifierHash": "k2XB2mVnM2qFX4Ii-jXF1zr-eQ48hvM6JvpMWnmSeCU",
+  "vaultKeyRecovery": "AQICAwQFBgcICQoLDA0ODxAREhMUFRYXGBmvLIb_o39Zt10tyrKehuvxwl0SCzamddRm1uo7x3MvXL7NNFlIgIX1uBg6XENz0EM",
+  "credentialDek": "AQMDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRrYrtrb-G2OENTCU2rV0w2Tcr9XWO4yCCjnSc-X4b29xc5MBfrTiMr6age06zTtE9w",
+  "credentialPayload": "AQQEBQYHCAkKCwwNDg8QERITFBUWFxgZGhvUlx6micFmaE0TC4LAUsHbyLuhX-rmvIA0VFKqJB4o6ZUMU0stqkA7SMnFc8riMQ5SqxVPcyQ7azMM1pc5FBqSs4tXQ3ya6Z1fBJEsOaDIuRY59DTurBjbQ2z1aSkdRLREWPzcFZzvUHt8n4gfOYyggg6RdEf-PwOUzpAmnZh-CpnX6_5aROvbVrseZHCRi97VH2d8tBuSda67lz0Oafy_G2ZZzxc0curNiaLQfn0ZJKmhGOKZGOtccgZu7li25-oHz3nrMOisGZGIHEql-LgHpjWm0slSzUMFk0w2MZZthzGdW1DaSP2N-jhdsKjI5FwlUN-PhQ",
+  "canonicalPin": "{\"origin\":\"https://api.example.com\",\"basePath\":\"/\",\"inject\":[{\"in\":\"header\",\"name\":\"x-example-token\",\"value\":\"APIKEY {{token}}\"}]}",
+  "tokenId": "CgsMDQ4PEBESExQVFhcYGQ",
+  "tokenString": "CgsMDQ4PEBESExQVFhcYGR4fICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9",
+  "tokenPublicKey": "FD_cWge1ctJjnZ0UBuHSxcbEoBk7EwI-xYlHjQCxZjs",
+  "tokenPrivateKey": "AQUFBgcICQoLDA0ODxAREhMUFRYXGBkaGxyoLcAHYJOEe_4wzFsfjA0SKhBLN1jgMRQvp0C_qOOYBNb0LdJtz5xji_APQ-aZcH0",
+  "tokenVerifier": "OfAUKHzPi-W2-rAJRH7YCxLZnIglm8EVqp_OOVQ8UEQ",
+  "tokenMeta": "AQcGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0Wm99XiExfYdl1NdvQMvVYw44fAUKp",
+  "sealedGrant": "AQYV17dQZP3Ryjtoh9dbN9avwf0lc-2d3-841n3Dzcr5GwcICQoLDA0ODxAREhMUFRYXGBkaGxwdHo6jpokihaMq3RfU9gmZgc-lhzhmmQ2DG91zgklsf--jWa3MxTlofYJiVma_hkH9KnE6usPA-AGASZxh",
+  "inviteCodeHash": "J0FKITqheLIOGjNBMW9Mb-RZQiiwyJFApBk8pEmAJrE"
+}

@@ -1,0 +1,25 @@
+{
+  "name": "afuera",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Self-hosted, invite-only API gateway with bring-your-own-key and zero-knowledge credential storage.",
+  "license": "AGPL-3.0-or-later",
+  "packageManager": "pnpm@10.32.1",
+  "engines": {
+    "node": ">=22",
+    "pnpm": ">=10"
+  },
+  "scripts": {
+    "build": "turbo run build",
+    "test": "turbo run test --concurrency=1",
+    "typecheck": "turbo run typecheck",
+    "lint": "biome check .",
+    "format": "biome format --write .",
+    "e2e": "pnpm --filter @afuera/e2e test"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "1.9.4",
+    "turbo": "2.11.13",
+    "typescript": "5.9.3"
+  }
+}
