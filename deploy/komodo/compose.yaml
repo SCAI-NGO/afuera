@@ -1,0 +1,90 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+#
+# Komodo stack behind the shared Traefik (external network traefik-proxy,
+# entrypoint websecure). Production and staging use this one file and differ
+# only in their Komodo Environment (APP_HOST, APP_ROUTER, AFUERA_IMAGE).
+# Add compose.wildcard.yaml as a second file to keep the host name out of
+# Certificate Transparency logs; see docs/deployment.md.
+
+services:
+  afuera:
+    image: ${AFUERA_IMAGE:-ghcr.io/scai-ngo/afuera:latest}
+    restart: unless-stopped
+    environment:
+      AFUERA_MONGO_URL: mongodb://mongo:27017/afuera
+      AFUERA_REDIS_URL: redis://redis:6379/0
+      OPAQUE_SERVER_SETUP: ${OPAQUE_SERVER_SETUP:?set OPAQUE_SERVER_SETUP}
+      AFUERA_PUBLIC_URL: https://${APP_HOST:?set APP_HOST}
+      AFUERA_TRUST_PROXY: "true"
+      AFUERA_SECURE_COOKIES: "true"
+      AFUERA_SESSION_TTL_HOURS: ${AFUERA_SESSION_TTL_HOURS:-12}
+      AFUERA_NOT_FOUND_FLOOR_MS: ${AFUERA_NOT_FOUND_FLOOR_MS:-150}
+      AFUERA_NOT_FOUND_JITTER_MS: ${AFUERA_NOT_FOUND_JITTER_MS:-50}
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: ${AFUERA_MEM_LIMIT:-512m}
+    pids_limit: 256
+    logging:
+      driver: json-file
+      options: { max-size: 1m, max-file: "2" }
+    depends_on:
+      mongo: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    networks: [default, traefik-proxy]
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=traefik-proxy
+      # Router and service names are global in Traefik: every stack needs its own APP_ROUTER.
+      - traefik.http.routers.${APP_ROUTER:-afuera}.rule=Host(`${APP_HOST}`)
+      - traefik.http.routers.${APP_ROUTER:-afuera}.entrypoints=websecure
+      - traefik.http.routers.${APP_ROUTER:-afuera}.tls.certresolver=${APP_CERT_RESOLVER:-letsencrypt}
+      # Zero logging also means the proxy in front: no access log, no traces for this host.
+      - traefik.http.routers.${APP_ROUTER:-afuera}.observability.accesslogs=false
+      - traefik.http.routers.${APP_ROUTER:-afuera}.observability.tracing=false
+      - traefik.http.services.${APP_ROUTER:-afuera}.loadbalancer.server.port=8080
+
+  mongo:
+    image: ${AFUERA_MONGO_IMAGE:-mongo:8}
+    restart: unless-stopped
+    hostname: mongo
+    command: ["mongod", "--quiet", "--slowms", "600000"]
+    volumes: [mongo-data:/data/db]
+    mem_limit: ${AFUERA_MONGO_MEM_LIMIT:-1g}
+    cap_drop: [ALL]
+    cap_add: [SETUID, SETGID, CHOWN, DAC_OVERRIDE]
+    security_opt: [no-new-privileges:true]
+    logging: { driver: none }
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks: [default]
+
+  redis:
+    image: ${AFUERA_REDIS_IMAGE:-redis:8-alpine}
+    restart: unless-stopped
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--loglevel", "warning"]
+    mem_limit: ${AFUERA_REDIS_MEM_LIMIT:-256m}
+    read_only: true
+    cap_drop: [ALL]
+    cap_add: [SETUID, SETGID]
+    security_opt: [no-new-privileges:true]
+    logging: { driver: none }
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    networks: [default]
+
+networks:
+  default:
+    internal: true
+  traefik-proxy:
+    external: true
+
+volumes:
+  mongo-data:
