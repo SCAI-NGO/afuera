@@ -37,7 +37,7 @@ services:
     networks: [default, egress]
 
   mongo:
-    image: ${AFUERA_MONGO_IMAGE:-mongo:8}
+    image: ${AFUERA_MONGO_IMAGE:-mongo:9}
     restart: unless-stopped
     hostname: mongo
     # Slow-query log lines would contain query filters; push the threshold out of reach.
