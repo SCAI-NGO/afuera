@@ -46,7 +46,7 @@ services:
       - traefik.http.services.${APP_ROUTER:-afuera}.loadbalancer.server.port=8080
 
   mongo:
-    image: ${AFUERA_MONGO_IMAGE:-mongo:8}
+    image: ${AFUERA_MONGO_IMAGE:-mongo:9}
     restart: unless-stopped
     hostname: mongo
     command: ["mongod", "--quiet", "--slowms", "600000"]
