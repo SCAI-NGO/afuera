@@ -249,7 +249,7 @@ WebSocket passthrough is out of scope for v1.
 ## 17. Open points for Chris
 
 1. Hosting country and provider for the first installation.
-2. ~~Hostname.~~ Decided: `climate.tidesson.net` for the first installation. It matches the CO2 decoy, so hostname, login page and decoy tell one consistent, boring story. **This hostname must never appear in the repository**: not in README, docs, examples, tests, commit messages or default config. All published material uses `gateway.example.org`. The real host lives only in Chris's private deployment configuration.
+2. ~~Hostname.~~ Decided for the first installation; the name lives only in Chris's private deployment configuration. It matches the CO2 decoy, so hostname, login page and decoy tell one consistent, boring story. **This hostname must never appear in the repository**: not in README, docs, examples, tests, commit messages or default config. All published material uses `gateway.example.org`. The real host lives only in Chris's private deployment configuration.
 3. ~~Egress IP.~~ Decided: a single egress address is fine for v1. Federation across installations is a later topic and out of scope here; do not build towards it speculatively.
 4. ~~Persistence.~~ Decided: MongoDB, with the caveat in section 5.
 5. ~~Drafting calls.~~ All confirmed: kill switch in v1, template YAML import/export, no WebSocket in v1, no plaintext cache, token without product prefix, `@noble/*` primitives.
